@@ -1,0 +1,176 @@
+// Semantic Gravity engine: modes, the daily seed, round state, scoring,
+// the streak ledger and the share card. Pure logic — rendering lives in
+// render.js, so every rule here can be read (and tested) on its own.
+
+import { WORD_BANK, isBankWord } from './words.js';
+import { semanticPull, letterStates, pullTrend, clueUnlockLadder } from './semantics.js';
+
+/** The three gravity fields a player can pick on the cover screen. */
+export const MODES = {
+  chill: { key: 'chill', name: 'CHILL', guesses: 10, driftPerGuess: 0, blurb: '10 guesses · steady field' },
+  classic: { key: 'classic', name: 'CLASSIC', guesses: 8, driftPerGuess: 0, blurb: '8 guesses · the daily field' },
+  gravity: { key: 'gravity', name: 'GRAVITY', guesses: 6, driftPerGuess: 3, blurb: '6 guesses · clues drift away' },
+};
+
+/** Deterministic daily seed: the same word for everyone on a given date. */
+export function dailySeed(date = new Date()) {
+  const stamp = date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
+  return stamp;
+}
+
+/** The bank index a seed lands on (a small LCG so neighbours differ). */
+export function seededIndex(seed, length) {
+  let x = seed >>> 0;
+  x = (x * 1103515245 + 12345) >>> 0;
+  x = (x * 1103515245 + 12345) >>> 0;
+  return x % length;
+}
+
+/** Today's daily word record. */
+export function dailyWord(date = new Date()) {
+  return WORD_BANK[seededIndex(dailySeed(date), WORD_BANK.length)];
+}
+
+/** A fresh round: target, mode, empty guess path, locked clue ladder. */
+export function newRound({ modeKey = 'classic', daily = true, target = null } = {}) {
+  const mode = MODES[modeKey] || MODES.classic;
+  const targetEntry = target
+    ? WORD_BANK.find((entry) => entry.word === target)
+    : daily
+      ? dailyWord()
+      : WORD_BANK[Math.floor(Math.random() * WORD_BANK.length)];
+  return {
+    mode,
+    daily,
+    target: targetEntry,
+    guesses: [],
+    bestPull: 0,
+    status: 'playing',
+    score: 0,
+    lastUnlocked: [],
+  };
+}
+
+/** How far the clue thresholds have drifted in this round (Gravity mode). */
+export function currentDrift(round) {
+  return round.mode.driftPerGuess * round.guesses.length;
+}
+
+/**
+ * Score one guess and fold it into the round. Returns a verdict the UI can
+ * narrate: rejected (not a bank word), or accepted with its letter states,
+ * pull, trend, freshly unlocked clues and the round's new status.
+ */
+export function submitGuess(round, rawGuess) {
+  const guess = (rawGuess || '').toUpperCase().trim();
+  if (round.status !== 'playing') return { accepted: false, reason: 'round-over' };
+  if (guess.length !== 5) return { accepted: false, reason: 'length' };
+  if (!isBankWord(guess)) return { accepted: false, reason: 'not-a-word' };
+  if (round.guesses.some((entry) => entry.word === guess)) {
+    return { accepted: false, reason: 'repeat' };
+  }
+
+  const targetWord = round.target.word;
+  const pull = semanticPull(guess, targetWord);
+  const previous = round.guesses.length ? round.guesses[round.guesses.length - 1].pull : null;
+  const before = clueUnlockLadder(round.bestPull, currentDrift(round)).filter((r) => r.unlocked).length;
+
+  const entry = {
+    word: guess,
+    states: letterStates(guess, targetWord),
+    pull,
+    trend: pullTrend(pull, previous),
+  };
+  round.guesses.push(entry);
+  round.bestPull = Math.max(round.bestPull, pull);
+
+  const ladder = clueUnlockLadder(round.bestPull, currentDrift(round));
+  const after = ladder.filter((r) => r.unlocked).length;
+  round.lastUnlocked = ladder.slice(before, after);
+
+  if (guess === targetWord) {
+    round.status = 'won';
+    round.score = scoreRound(round);
+  } else if (round.guesses.length >= round.mode.guesses) {
+    round.status = 'lost';
+    round.score = Math.round(round.bestPull * 1.5);
+  }
+  return { accepted: true, entry, unlocked: round.lastUnlocked, status: round.status };
+}
+
+/**
+ * Win score: leftover guesses are worth the most, then how hot the path
+ * ran, then a bonus for every clue the player earned along the way.
+ */
+export function scoreRound(round) {
+  const guessesLeft = round.mode.guesses - round.guesses.length;
+  const heatBonus = round.guesses.reduce((sum, entry) => sum + entry.pull, 0);
+  const clueBonus = clueUnlockLadder(round.bestPull, 0).filter((r) => r.unlocked).length * 40;
+  return 400 + guessesLeft * 120 + Math.round(heatBonus * 0.6) + clueBonus;
+}
+
+/** Guesses still available in this round. */
+export function guessesLeft(round) {
+  return round.mode.guesses - round.guesses.length;
+}
+
+/** The streak ledger persisted between visits: wins in a row, best score. */
+export const STREAK_KEY = 'semantic-gravity-streak-v1';
+
+export function loadStreak(storage) {
+  try {
+    const raw = storage.getItem(STREAK_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {
+    // storage unavailable (private mode): play without a ledger
+  }
+  return { streak: 0, bestStreak: 0, played: 0, won: 0, bestScore: 0, lastDaily: '' };
+}
+
+/** Fold a finished round into the streak ledger and persist it. */
+export function recordResult(ledger, round, storage) {
+  ledger.played += 1;
+  if (round.status === 'won') {
+    ledger.won += 1;
+    ledger.streak += 1;
+    ledger.bestStreak = Math.max(ledger.bestStreak, ledger.streak);
+    ledger.bestScore = Math.max(ledger.bestScore, round.score);
+  } else {
+    ledger.streak = 0;
+  }
+  if (round.daily) ledger.lastDaily = String(dailySeed());
+  try {
+    storage.setItem(STREAK_KEY, JSON.stringify(ledger));
+  } catch {
+    // persistence is a bonus, never a blocker
+  }
+  return ledger;
+}
+
+/** Emoji tile for one letter state, for the share card. */
+const STATE_EMOJI = { hit: '🟩', near: '🟨', miss: '⬛' };
+
+/** Pull bar for the share card: ten blocks, filled to the pull. */
+export function pullBar(pull) {
+  const filled = Math.round(pull / 10);
+  return '█'.repeat(filled) + '░'.repeat(10 - filled);
+}
+
+/**
+ * The share card: a copy-paste trophy showing the letter path and the pull
+ * path side by side, so a friend sees both games at once — the spelling
+ * game and the meaning game.
+ */
+export function shareCard(round, ledger) {
+  const lines = [
+    `SEMANTIC GRAVITY · ${round.mode.name}${round.daily ? ' · DAILY' : ''}`,
+    round.status === 'won'
+      ? `Pulled it in ${round.guesses.length}/${round.mode.guesses} · score ${round.score}`
+      : `Lost in deep space · best pull ${round.bestPull}`,
+  ];
+  for (const entry of round.guesses) {
+    lines.push(`${entry.states.map((s) => STATE_EMOJI[s]).join('')} ${pullBar(entry.pull)} ${entry.pull}`);
+  }
+  lines.push(`Streak ${ledger.streak} · best ${ledger.bestStreak}`);
+  return lines.join('\n');
+}

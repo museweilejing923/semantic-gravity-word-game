@@ -1,0 +1,56 @@
+// Semantic Gravity screenshot scenes: deterministic staged rounds for the
+// hand-in screenshots (?shot=cover|play|unlock|finish). Each scene plays
+// real guesses through the real engine against a fixed target (APPLE), so
+// the tiles, pull numbers and clue states in the pictures are exactly what
+// a player would see — staged, never faked.
+
+import { newRound, submitGuess, recordResult, loadStreak } from './engine.js';
+
+/** The fixed target every screenshot scene plays against. */
+export const SHOT_TARGET = 'APPLE';
+
+/** Build a round and play the given guesses through the engine. */
+function stagedRound(guesses) {
+  const round = newRound({ modeKey: 'classic', daily: true, target: SHOT_TARGET });
+  for (const guess of guesses) submitGuess(round, guess);
+  return round;
+}
+
+/**
+ * The four scenes, in contact-sheet order: the cover (rules + demo), a
+ * round warming up, the moment a clue unlocks, and the win with its share
+ * card. Returns null for normal play.
+ */
+export function shotState(name) {
+  const ledger = { streak: 4, bestStreak: 7, played: 23, won: 17, bestScore: 1480, lastDaily: '' };
+  if (name === 'cover') {
+    return { screen: 'cover', round: null, ledger, ui: { modeKey: 'classic', current: '', message: '', shake: false, revealLast: false } };
+  }
+  if (name === 'play') {
+    // MANGO (fruit, cold) → GRAPE (warmer): category + scene clues lit.
+    // The unlock banner is transient; this scene shows the calm moment
+    // after it, mid-typing on the next guess.
+    const round = stagedRound(['MANGO', 'GRAPE']);
+    round.lastUnlocked = [];
+    return { screen: 'play', round, ledger, ui: { modeKey: 'classic', current: 'PEA', message: '', shake: false, revealLast: false } };
+  }
+  if (name === 'unlock') {
+    // PEACH lands hot (same orchard, same fruit family) and buys the
+    // CLOSE COUSIN clue on the spot.
+    const round = stagedRound(['MANGO', 'GRAPE', 'PEACH']);
+    return { screen: 'play', round, ledger, ui: { modeKey: 'classic', current: '', message: '', shake: false, revealLast: false } };
+  }
+  if (name === 'finish') {
+    const round = stagedRound(['MANGO', 'GRAPE', 'PEACH', 'APPLE']);
+    recordResult(ledger, round, { getItem: () => null, setItem: () => {} });
+    return { screen: 'end', round, ledger, ui: { modeKey: 'classic', current: '', message: '', shake: false, revealLast: false } };
+  }
+  return null;
+}
+
+/** Read the ?shot= scene name from the page URL, if any. */
+export function requestedShot() {
+  return new URLSearchParams(window.location.search).get('shot');
+}
+
+export { loadStreak };
