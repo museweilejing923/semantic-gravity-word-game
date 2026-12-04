@@ -31,6 +31,13 @@ export function dailyWord(date = new Date()) {
   return WORD_BANK[seededIndex(dailySeed(date), WORD_BANK.length)];
 }
 
+/** Score for one SLINGSHOT: two hotter guesses in a row. */
+export const SLINGSHOT_BONUS = 50;
+/** Score for one ORBIT LOCK: three hotter guesses in a row. */
+export const ORBIT_BONUS = 150;
+/** Hotter guesses in a row that trigger an ORBIT LOCK. */
+export const ORBIT_STREAK = 3;
+
 /** A fresh round: target, mode, empty guess path, locked clue ladder. */
 export function newRound({ modeKey = 'classic', daily = true, target = null } = {}) {
   const mode = MODES[modeKey] || MODES.classic;
@@ -48,7 +55,27 @@ export function newRound({ modeKey = 'classic', daily = true, target = null } = 
     status: 'playing',
     score: 0,
     lastUnlocked: [],
+    hotterStreak: 0,
+    slingshots: 0,
+    orbitLocks: 0,
+    beacons: [],
+    lastCombo: null,
   };
+}
+
+/**
+ * The letter beacon an ORBIT LOCK lights: the first target slot the player
+ * has not already hit exactly, so the reward always teaches something new.
+ * Returns the slot index, or -1 when every slot is already known.
+ */
+export function nextBeaconSlot(round) {
+  const known = new Set(round.beacons);
+  for (let i = 0; i < round.target.word.length; i += 1) {
+    if (known.has(i)) continue;
+    const hitAlready = round.guesses.some((entry) => entry.states[i] === 'hit');
+    if (!hitAlready) return i;
+  }
+  return -1;
 }
 
 /** How far the clue thresholds have drifted in this round (Gravity mode). */
@@ -84,6 +111,27 @@ export function submitGuess(round, rawGuess) {
   round.guesses.push(entry);
   round.bestPull = Math.max(round.bestPull, pull);
 
+  // Orbit combo: every hotter guess in a row builds the streak. Two in a
+  // row is a SLINGSHOT (+50); three locks the orbit (+150 and a letter
+  // beacon). A colder or level guess lets the streak fall back to zero.
+  round.hotterStreak = entry.trend === 'warmer' ? round.hotterStreak + 1 : 0;
+  round.lastCombo = null;
+  if (round.hotterStreak === 2) {
+    round.slingshots += 1;
+    round.lastCombo = { kind: 'slingshot', bonus: SLINGSHOT_BONUS, streak: round.hotterStreak };
+  } else if (round.hotterStreak >= ORBIT_STREAK) {
+    round.orbitLocks += 1;
+    const slot = nextBeaconSlot(round);
+    if (slot >= 0) round.beacons.push(slot);
+    round.lastCombo = {
+      kind: 'orbit',
+      bonus: ORBIT_BONUS,
+      streak: round.hotterStreak,
+      beacon: slot >= 0 ? { slot, letter: targetWord[slot] } : null,
+    };
+    round.hotterStreak = 0;
+  }
+
   const ladder = clueUnlockLadder(round.bestPull, currentDrift(round));
   const after = ladder.filter((r) => r.unlocked).length;
   round.lastUnlocked = ladder.slice(before, after);
@@ -93,20 +141,48 @@ export function submitGuess(round, rawGuess) {
     round.score = scoreRound(round);
   } else if (round.guesses.length >= round.mode.guesses) {
     round.status = 'lost';
-    round.score = Math.round(round.bestPull * 1.5);
+    round.score = Math.round(round.bestPull * 1.5) + comboBonus(round);
   }
-  return { accepted: true, entry, unlocked: round.lastUnlocked, status: round.status };
+  return { accepted: true, entry, unlocked: round.lastUnlocked, combo: round.lastCombo, status: round.status };
+}
+
+/** Total combo points earned this round: slingshots plus orbit locks. */
+export function comboBonus(round) {
+  return round.slingshots * SLINGSHOT_BONUS + round.orbitLocks * ORBIT_BONUS;
 }
 
 /**
- * Win score: leftover guesses are worth the most, then how hot the path
- * ran, then a bonus for every clue the player earned along the way.
+ * Win score, itemised for the end screen: leftover guesses are worth the
+ * most, then how hot the path ran, then a bonus for every clue earned and
+ * every orbit combo landed along the way.
  */
-export function scoreRound(round) {
+export function scoreBreakdown(round) {
   const guessesLeft = round.mode.guesses - round.guesses.length;
   const heatBonus = round.guesses.reduce((sum, entry) => sum + entry.pull, 0);
-  const clueBonus = clueUnlockLadder(round.bestPull, 0).filter((r) => r.unlocked).length * 40;
-  return 400 + guessesLeft * 120 + Math.round(heatBonus * 0.6) + clueBonus;
+  return {
+    base: 400,
+    leftover: guessesLeft * 120,
+    heat: Math.round(heatBonus * 0.6),
+    clues: clueUnlockLadder(round.bestPull, 0).filter((r) => r.unlocked).length * 40,
+    combo: comboBonus(round),
+  };
+}
+
+export function scoreRound(round) {
+  const parts = scoreBreakdown(round);
+  return parts.base + parts.leftover + parts.heat + parts.clues + parts.combo;
+}
+
+/**
+ * End-of-round grade. S is a fast win that also locked an orbit; a win
+ * without the combo still earns A or B by speed; a loss that got hot
+ * keeps a C so a near miss still reads as progress.
+ */
+export function roundGrade(round) {
+  if (round.status !== 'won') return round.bestPull >= 65 ? 'C' : 'D';
+  if (round.guesses.length <= 4 || (round.guesses.length <= 5 && round.orbitLocks >= 1)) return 'S';
+  if (round.guesses.length <= 6) return 'A';
+  return 'B';
 }
 
 /** Guesses still available in this round. */
@@ -170,6 +246,9 @@ export function shareCard(round, ledger) {
   ];
   for (const entry of round.guesses) {
     lines.push(`${entry.states.map((s) => STATE_EMOJI[s]).join('')} ${pullBar(entry.pull)} ${entry.pull}`);
+  }
+  if (round.orbitLocks || round.slingshots) {
+    lines.push(`Orbit locks ${round.orbitLocks} · slingshots ${round.slingshots} · grade ${roundGrade(round)}`);
   }
   lines.push(`Streak ${ledger.streak} · best ${ledger.bestStreak}`);
   return lines.join('\n');

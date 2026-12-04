@@ -47,6 +47,17 @@ export function playRejectTone() {
   blip(140, 0, 0.18, 0.07);
 }
 
+/** Slingshot: a quick two-note sweep upward. */
+export function playSlingshotTone() {
+  blip(520, 0, 0.1);
+  blip(780, 0.08, 0.14);
+}
+
+/** Orbit lock: three rising notes and a bright landing. */
+export function playOrbitTone() {
+  [523, 659, 784, 1174].forEach((frequency, i) => blip(frequency, i * 0.09, 0.2, 0.1));
+}
+
 /** Win: a little four-note orbit. */
 export function playWinTone() {
   [523, 659, 784, 1046].forEach((frequency, i) => blip(frequency, i * 0.11, 0.22, 0.09));

@@ -5,7 +5,7 @@
 import { newRound, submitGuess, recordResult, loadStreak, currentDrift, shareCard } from './engine.js';
 import { appHtml } from './render.js';
 import { attachInput } from './input.js';
-import { playPullTone, playUnlockTone, playRejectTone, playWinTone, playLossTone } from './audio.js';
+import { playPullTone, playUnlockTone, playRejectTone, playWinTone, playLossTone, playSlingshotTone, playOrbitTone } from './audio.js';
 import { shotState, requestedShot } from './shots.js';
 
 const REJECT_MESSAGES = {
@@ -73,13 +73,19 @@ function onSubmit() {
   state.ui.current = '';
   state.ui.revealLast = true;
   playPullTone(verdict.entry.pull);
-  if (verdict.unlocked.length) playUnlockTone();
+  if (verdict.combo?.kind === 'orbit') playOrbitTone();
+  else if (verdict.combo?.kind === 'slingshot') playSlingshotTone();
+  else if (verdict.unlocked.length) playUnlockTone();
   state.ui.message =
     verdict.status === 'won'
       ? 'Exact pull — the word is yours.'
-      : verdict.unlocked.length
-        ? `Pull ${verdict.entry.pull} bought a new clue.`
-        : `Pull ${verdict.entry.pull} — ${verdict.entry.trend === 'warmer' ? 'warmer, keep going.' : verdict.entry.trend === 'colder' ? 'colder, change course.' : 'level pull.'}`;
+      : verdict.combo?.kind === 'orbit'
+        ? `ORBIT LOCK! +${verdict.combo.bonus}${verdict.combo.beacon ? ` — beacon: slot ${verdict.combo.beacon.slot + 1} is ${verdict.combo.beacon.letter}` : ''}.`
+        : verdict.combo?.kind === 'slingshot'
+          ? `SLINGSHOT +${verdict.combo.bonus} — one more hotter guess locks the orbit.`
+          : verdict.unlocked.length
+            ? `Pull ${verdict.entry.pull} bought a new clue.`
+            : `Pull ${verdict.entry.pull} — ${verdict.entry.trend === 'warmer' ? 'warmer, keep going.' : verdict.entry.trend === 'colder' ? 'colder, change course.' : 'level pull.'}`;
   render();
   state.ui.revealLast = false;
   if (verdict.status !== 'playing') {

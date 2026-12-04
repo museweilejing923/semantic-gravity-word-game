@@ -35,13 +35,13 @@ export function shotState(name) {
     return { screen: 'play', round, ledger, ui: { modeKey: 'classic', current: 'PEA', message: '', shake: false, revealLast: false } };
   }
   if (name === 'unlock') {
-    // PEACH lands hot (same orchard, same fruit family) and buys the
-    // CLOSE COUSIN clue on the spot.
-    const round = stagedRound(['MANGO', 'GRAPE', 'PEACH']);
+    // The spiral lands: 37 → 49 → 69 → 91 is three hotter in a row, so
+    // PEARS locks the orbit (+150, letter beacon) and buys the ECHO clue.
+    const round = stagedRound(['MANGO', 'GRAPE', 'PEACH', 'PEARS']);
     return { screen: 'play', round, ledger, ui: { modeKey: 'classic', current: '', message: '', shake: false, revealLast: false } };
   }
   if (name === 'finish') {
-    const round = stagedRound(['MANGO', 'GRAPE', 'PEACH', 'APPLE']);
+    const round = stagedRound(['MANGO', 'GRAPE', 'PEACH', 'PEARS', 'APPLE']);
     recordResult(ledger, round, { getItem: () => null, setItem: () => {} });
     return { screen: 'end', round, ledger, ui: { modeKey: 'classic', current: '', message: '', shake: false, revealLast: false } };
   }

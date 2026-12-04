@@ -4,7 +4,7 @@
 // of it carries the whole game. Play screen: letter grid and keyboard on
 // the left, gravity meter and clue ladder on the right.
 
-import { MODES, guessesLeft, shareCard, pullBar } from './engine.js';
+import { MODES, guessesLeft, shareCard, pullBar, scoreBreakdown, roundGrade, ORBIT_STREAK } from './engine.js';
 import { temperatureBand, clueUnlockLadder, letterStates, semanticPull } from './semantics.js';
 import { WORD_INDEX } from './words.js';
 
@@ -76,7 +76,51 @@ export function keyboardHtml(round) {
   return `<div class="keyboard">${rows}</div>`;
 }
 
-/** The gravity meter: pull number, temperature band, trend and the bar. */
+/**
+ * The gravity well: clue-threshold rings (20/45/65/82) around the hidden
+ * word at the centre. Every guess is a dot on its ring — hotter guesses
+ * spiral closer in, so the pull path reads as an orbit, not a bar chart.
+ */
+export function orbitWellHtml(round) {
+  const cx = 62;
+  const cy = 62;
+  const radiusFor = (pull) => 54 - (pull / 100) * 46;
+  const labelAt = (t, angleDeg) => {
+    const a = angleDeg * (Math.PI / 180);
+    const r = radiusFor(t);
+    return `<text x="${(cx + r * Math.cos(a)).toFixed(1)}" y="${(cy + r * Math.sin(a) + 3).toFixed(1)}" class="orbit-ring-label" text-anchor="middle">${t}</text>`;
+  };
+  const rings = [20, 45, 65, 82]
+    .map((t) => `<circle cx="${cx}" cy="${cy}" r="${radiusFor(t).toFixed(1)}" class="orbit-ring"/>`)
+    .join('') + labelAt(20, -90) + labelAt(45, 0) + labelAt(65, 90) + labelAt(82, 180);
+  const dots = round.guesses
+    .map((entry, i) => {
+      const angle = (-90 + i * 52) * (Math.PI / 180);
+      const r = radiusFor(entry.pull);
+      const b = temperatureBand(entry.pull);
+      return `<circle cx="${(cx + r * Math.cos(angle)).toFixed(1)}" cy="${(cy + r * Math.sin(angle)).toFixed(1)}" r="${i === round.guesses.length - 1 ? 6 : 4.5}" fill="${b.color}" class="orbit-dot"/>`;
+    })
+    .join('');
+  return `<svg class="orbit-well" viewBox="0 0 124 124" role="img" aria-label="gravity well">
+    ${rings}<circle cx="${cx}" cy="${cy}" r="7" class="orbit-core"/>${dots}
+    <text x="${cx}" y="${cy + 3}" class="orbit-core-label">?</text></svg>`;
+}
+
+/** Orbit combo pips: hotter-in-a-row progress toward the next lock. */
+export function comboHtml(round) {
+  const pips = Array.from({ length: ORBIT_STREAK }, (_, i) =>
+    `<span class="combo-pip${i < round.hotterStreak ? ' lit' : ''}">▲</span>`).join('');
+  const label = round.orbitLocks
+    ? `ORBIT LOCKED ×${round.orbitLocks} · +150 each · letter beacon lit`
+    : round.hotterStreak >= 2
+      ? 'SLINGSHOT! one more hotter guess locks the orbit'
+      : round.hotterStreak === 1
+        ? 'hotter — keep climbing for a slingshot'
+        : '3 hotter in a row = ORBIT LOCK +150 & a letter beacon';
+  return `<div class="combo-row"><span class="combo-pips">${pips}</span><span class="combo-label">${label}</span></div>`;
+}
+
+/** The gravity meter: pull number, temperature band, trend, well and combo. */
 export function meterHtml(round) {
   const last = round.guesses[round.guesses.length - 1];
   const pull = last ? last.pull : 0;
@@ -88,22 +132,32 @@ export function meterHtml(round) {
       : last.trend === 'colder'
         ? '▼ colder than last guess'
         : '● same pull as last guess';
-  const path = round.guesses
-    .map((entry) => {
-      const b = temperatureBand(entry.pull);
-      return `<div class="path-bar" title="${entry.word} · ${entry.pull}" style="height:${8 + entry.pull * 0.5}px;background:${b.color}"></div>`;
-    })
-    .join('');
   return `<section class="panel meter-panel">
     <div class="panel-title">GRAVITY METER</div>
-    <div class="meter-readout"><span class="meter-number" style="color:${band.color}">${pull}</span>
-      <span class="meter-band" style="color:${band.color}">${last ? band.name : 'NO SIGNAL'}</span></div>
-    <div class="meter-track"><div class="meter-fill" style="width:${pull}%;background:${band.color}"></div></div>
-    <div class="meter-scale"><span>FREEZING</span><span>COLD</span><span>WARM</span><span>HOT</span><span>BURNING</span></div>
-    <div class="meter-trend">${trend}</div>
-    <div class="path-chart">${path || '<div class="path-empty">your pull path will chart here</div>'}</div>
-    <div class="meter-best">best pull <b>${round.bestPull}</b> · clues unlock as it climbs</div>
+    <div class="meter-top">
+      <div class="meter-main">
+        <div class="meter-readout"><span class="meter-number" style="color:${band.color}">${pull}</span>
+          <span class="meter-band" style="color:${band.color}">${last ? band.name : 'NO SIGNAL'}</span></div>
+        <div class="meter-track"><div class="meter-fill" style="width:${pull}%;background:${band.color}"></div>
+          <div class="meter-best-tick" style="left:${round.bestPull}%"></div></div>
+        <div class="meter-scale"><span>FREEZING</span><span>COLD</span><span>WARM</span><span>HOT</span><span>BURNING</span></div>
+        <div class="meter-trend">${trend}</div>
+        <div class="meter-best">best pull <b>${round.bestPull}</b> · clue rings 20·45·65·82</div>
+      </div>
+      <div class="meter-well">${orbitWellHtml(round)}<div class="well-caption">the gravity well — hotter spirals in</div></div>
+    </div>
+    ${comboHtml(round)}
   </section>`;
+}
+
+/** Letter beacons lit by orbit locks: known slots shown above the grid. */
+export function beaconHtml(round) {
+  if (!round.beacons.length) return '';
+  const slots = round.target.word
+    .split('')
+    .map((letter, i) => `<span class="beacon-slot${round.beacons.includes(i) ? ' lit' : ''}">${round.beacons.includes(i) ? letter : '·'}</span>`)
+    .join('');
+  return `<div class="beacon-row"><span class="beacon-label">✦ LETTER BEACON</span>${slots}<span class="beacon-note">lit by your orbit lock</span></div>`;
 }
 
 /** The clue ladder: four rungs, unlocked ones lit, locked ones priced. */
@@ -175,17 +229,22 @@ export function coverHtml(ui, ledger) {
         <li><b>Type any 5-letter word</b> and press ENTER.</li>
         <li><b>Read both signals:</b> letter tiles + the gravity pull (0–100).</li>
         <li><b>Hotter guesses unlock clues</b> — category, scene, cousin, echo.</li>
+        <li><b>3 hotter in a row = ORBIT LOCK</b> — +150 and a letter beacon lights up.</li>
       </ol>
       <div class="mode-row">${modes}</div>
       <div class="cover-actions">
         <button class="big-button" data-action="play-daily">▶ PLAY TODAY'S WORD</button>
         <button class="ghost-button" data-action="play-practice">practice word</button>
       </div>
-      <div class="cover-stats">🔥 streak ${ledger.streak} · won ${ledger.won}/${ledger.played} · best score ${ledger.bestScore} · 240+ words offline</div>
+      <div class="cover-stats">🔥 streak ${ledger.streak} · won ${ledger.won}/${ledger.played} · best score ${ledger.bestScore} · 320 words offline · <kbd>A</kbd>–<kbd>Z</kbd> + <kbd>ENTER</kbd></div>
     </div>
     <div class="cover-right">${demoHtml()}
-      <section class="panel keys-panel"><div class="panel-title">CONTROLS</div>
-        <div class="keys-line"><kbd>A</kbd>–<kbd>Z</kbd> type · <kbd>ENTER</kbd> guess · <kbd>⌫</kbd> erase · mouse works too</div>
+      <section class="panel orbit-panel"><div class="panel-title">ORBIT BONUS</div>
+        <div class="orbit-bonus-line"><span class="combo-pip lit">▲</span><span class="combo-pip lit">▲</span><span class="combo-pip">▲</span>
+          <b>2 hotter = SLINGSHOT +50</b></div>
+        <div class="orbit-bonus-line"><span class="combo-pip lit">▲</span><span class="combo-pip lit">▲</span><span class="combo-pip lit">▲</span>
+          <b>3 hotter = ORBIT LOCK +150</b><span class="orbit-bonus-note">+ a letter beacon reveals a slot</span></div>
+        <div class="orbit-bonus-foot">spiral in: 37 → 49 → 69 → 91 locks the orbit</div>
       </section>
     </div>
   </div>`;
@@ -201,13 +260,21 @@ export function playHtml(round, ui, ledger, drift) {
     { length: Math.max(0, guessesLeft(round) - (round.status === 'playing' ? 1 : 0)) },
     emptyRowHtml,
   ).join('');
-  const unlockBanner = round.lastUnlocked.length
-    ? `<div class="unlock-banner">✦ NEW CLUE UNLOCKED: ${round.lastUnlocked.map((r) => r.label).join(' + ')}</div>`
+  const unlockText = round.lastUnlocked.length
+    ? `✦ NEW CLUE: ${round.lastUnlocked.map((r) => r.label).join(' + ')}`
     : '';
+  const comboBanner = round.lastCombo
+    ? round.lastCombo.kind === 'orbit'
+      ? `<div class="orbit-banner">◉ ORBIT LOCK! +${round.lastCombo.bonus}${round.lastCombo.beacon ? ` · beacon: slot ${round.lastCombo.beacon.slot + 1} is ${round.lastCombo.beacon.letter}` : ''}${unlockText ? ` · ${unlockText}` : ''}</div>`
+      : `<div class="orbit-banner sling">↗ SLINGSHOT! +${round.lastCombo.bonus} · one more hotter guess locks the orbit${unlockText ? ` · ${unlockText}` : ''}</div>`
+    : unlockText
+      ? `<div class="unlock-banner">${unlockText}</div>`
+      : '';
   return `${statusHtml(round, ledger)}
     <div class="play-layout">
       <div class="play-left">
-        ${unlockBanner}
+        ${comboBanner}
+        ${beaconHtml(round)}
         <div class="grid${ui.shake ? ' shake' : ''}">${rows}${input}${blanks}</div>
         <div class="message">${ui.message || ''}</div>
         ${keyboardHtml(round)}
@@ -235,11 +302,19 @@ export function endHtml(round, ledger) {
       </div>
       <div class="end-right">
         <section class="panel score-panel"><div class="panel-title">SCORE</div>
-          <div class="score-number">${round.score}</div>
+          <div class="score-top"><div class="score-number">${round.score}</div>
+            <div class="grade-badge grade-${roundGrade(round).toLowerCase()}"><span>GRADE</span><b>${roundGrade(round)}</b></div></div>
           <div class="score-lines">
             <span>${won ? `found in ${round.guesses.length} of ${round.mode.guesses} guesses` : `best pull ${round.bestPull} of 100`}</span>
             <span>🔥 streak ${ledger.streak} · best ${ledger.bestStreak}</span>
-          </div></section>
+          </div>
+          ${won ? `<div class="score-breakdown">
+            <span>base <b>${scoreBreakdown(round).base}</b></span>
+            <span>leftover guesses <b>+${scoreBreakdown(round).leftover}</b></span>
+            <span>heat <b>+${scoreBreakdown(round).heat}</b></span>
+            <span>clues <b>+${scoreBreakdown(round).clues}</b></span>
+            <span>orbit combo <b>+${scoreBreakdown(round).combo}</b></span>
+          </div>` : ''}</section>
         <section class="panel path-panel"><div class="panel-title">YOUR PULL PATH</div>${path}</section>
         <div class="cover-actions">
           <button class="big-button" data-action="play-again">↻ PLAY AGAIN</button>

@@ -253,6 +253,78 @@ VESTS|clothes|closet|JACKET|TESTS
 HOODS|clothes|winter|COAT|WOODS
 DENIM|clothes|closet|JEANS|DENIM
 SILKS|clothes|closet|SATIN|MILKS
+ACKEE|fruit|market|MANGO|HOCKEY
+SLOES|fruit|garden|PLUMS|SLOWS
+CACAO|fruit|market|COCOA|COCOA
+PECAN|fruit|orchard|HAZEL|PEA CAN
+HAZEL|fruit|forest|PECAN|HAZELNUT
+ELDER|fruit|garden|BERRY|WELDER
+POPPY|plant|garden|ROSES|PUPPY
+ALOES|plant|desert|CACTI|HALOS
+REEDS|plant|river|GRASS|READS
+BEECH|plant|forest|OAK|BEACH
+HOLLY|plant|forest|IVY|JOLLY
+MOSSY|plant|forest|FERNS|GLOSSY
+CRABS|animal|beach|SHRIMP|GRABS
+FROGS|animal|river|TOAD|FOGS
+DUCKS|animal|lake|GOOSE|TRUCKS
+FOXES|animal|forest|WOLF|BOXES
+LAMBS|animal|farm|SHEEP|CLAMS
+SLOTH|animal|jungle|PANDA|CLOTH
+TARTS|food|bakery|CAKES|PARTS
+JELLY|food|kitchen|JAM|BELLY
+SYRUP|food|kitchen|HONEY|STIRRUP
+CREAM|food|kitchen|MILK|DREAM
+RAMEN|food|kitchen|SOUPS|AMEN
+SUGAR|food|kitchen|HONEY|SHUGA
+COUCH|home|lounge|SOFAS|POUCH
+FLOOR|home|house|WALL|FLOUR
+STOVE|home|kitchen|OVEN|GROVE
+WALLS|home|house|DOORS|BALLS
+ATTIC|home|house|CELLAR|STATIC
+PORCH|home|house|DECK|TORCH
+SHIPS|vehicle|harbor|BOATS|CHIPS
+MOPED|vehicle|road|BIKES|MOPEY
+TRIKE|vehicle|road|BIKES|STRIKE
+BARGE|vehicle|river|BOATS|LARGE
+DRONE|vehicle|sky|PLANE|THRONE
+TANKS|vehicle|road|TRUCK|THANKS
+CAVES|nature|mountain|TUNNEL|WAVES
+ISLES|nature|coast|ISLAND|AISLES
+SHORE|nature|coast|BEACH|SURE
+DUNES|nature|beach|SANDS|TUNES
+PEAKS|nature|mountain|HILLS|BEAKS
+GROVE|nature|forest|TREES|DROVE
+BANKS|place|city|VAULT|THANKS
+CAFES|place|city|DINER|SAFES
+DINER|place|road|CAFES|FINER
+FORTS|place|mountain|CASTLE|PORTS
+RUINS|place|desert|TEMPLE|BRUINS
+TOMBS|place|desert|PYRAMID|COMBS
+CHEST|body|torso|HEART|CHESS
+SPINE|body|skeleton|BONES|PINE
+SKULL|body|head|BRAIN|SKILL
+JOINT|body|leg|KNEE|POINT
+VEINS|body|arm|HEART|RAINS
+PULSE|body|chest|HEART|REPULSE
+HORNS|music|stage|TRUMPET|THORNS
+BELLS|music|stage|CHIMES|CELLS
+ORGAN|music|stage|PIANO|ORANGE
+RADIO|music|studio|TUNES|RODEO
+ALBUM|music|studio|SONGS|ALBUMIN
+VINYL|music|studio|ALBUM|FINAL
+RUGBY|sport|stadium|FOOTBALL|HUGGY
+RELAY|sport|track|RACES|DELAY
+BATON|sport|track|RELAY|BATON ROUGE
+VAULT|sport|gym|RINGS|FAULT
+DARTS|sport|club|TARGET|PARTS
+CHESS|sport|club|BOARD|CHEST
+SHAWL|clothes|closet|SCARF|SHALL
+BERET|clothes|closet|CAP|FERRET
+VISOR|clothes|closet|CAP|ADVISOR
+KILTS|clothes|closet|SKIRT|TILTS
+MITTS|clothes|winter|GLOVE|WITS
+CLOAK|clothes|closet|CAPE|CROAK
 `;
 
 /** Parse one bank line into a word record with its semantic tags. */
@@ -261,7 +333,7 @@ function parseWordLine(line) {
   return { word, category, scene, cousin, echo };
 }
 
-/** The full offline word bank: 240+ tagged five-letter words. */
+/** The full offline word bank: 320 tagged five-letter words, 12 categories. */
 export const WORD_BANK = RAW_WORD_BANK.trim().split('\n').map(parseWordLine);
 
 /** Fast lookup from a typed word to its bank record (undefined if absent). */
