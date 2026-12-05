@@ -27,10 +27,11 @@ export function shotState(name) {
     return { screen: 'cover', round: null, ledger, ui: { modeKey: 'classic', current: '', message: '', shake: false, revealLast: false } };
   }
   if (name === 'play') {
-    // MANGO (fruit, cold) → GRAPE (warmer): category + scene clues lit.
-    // The unlock banner is transient; this scene shows the calm moment
-    // after it, mid-typing on the next guess.
-    const round = stagedRound(['MANGO', 'GRAPE']);
+    // Exploration pays: HORSE (animal world, pull 9) → MANGO (fruit, 37)
+    // → GRAPE (49) lights two stars, rings the fruit world and lands a
+    // slingshot. The unlock banner is transient; this scene shows the
+    // slingshot moment, mid-typing on the next guess.
+    const round = stagedRound(['HORSE', 'MANGO', 'GRAPE']);
     round.lastUnlocked = [];
     return { screen: 'play', round, ledger, ui: { modeKey: 'classic', current: 'PEA', message: '', shake: false, revealLast: false } };
   }
@@ -41,7 +42,9 @@ export function shotState(name) {
     return { screen: 'play', round, ledger, ui: { modeKey: 'classic', current: '', message: '', shake: false, revealLast: false } };
   }
   if (name === 'finish') {
-    const round = stagedRound(['MANGO', 'GRAPE', 'PEACH', 'PEARS', 'APPLE']);
+    // The full story: probe the animal world, spiral 37 → 49 → 69 to lock
+    // the orbit, then pull APPLE in — two worlds charted, grade S.
+    const round = stagedRound(['HORSE', 'MANGO', 'GRAPE', 'PEACH', 'APPLE']);
     recordResult(ledger, round, { getItem: () => null, setItem: () => {} });
     return { screen: 'end', round, ledger, ui: { modeKey: 'classic', current: '', message: '', shake: false, revealLast: false } };
   }

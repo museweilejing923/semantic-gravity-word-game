@@ -38,6 +38,39 @@ export const ORBIT_BONUS = 150;
 /** Hotter guesses in a row that trigger an ORBIT LOCK. */
 export const ORBIT_STREAK = 3;
 
+/** Score for each distinct word-world (category) a round charts. */
+export const STAR_BONUS = 10;
+
+/** The twelve word-worlds of the bank, in bank order, for the star map. */
+export const CATEGORIES = [...new Set(WORD_BANK.map((entry) => entry.category))];
+
+/** Pull at which the target's world lights up on the star map. */
+export const TARGET_LIT_PULL = 45;
+
+/** Pull at which a round crosses the event horizon: one step from exact. */
+export const EVENT_HORIZON_PULL = 82;
+
+/** Distinct word-worlds charted so far this round. */
+export function chartedWorlds(round) {
+  return round.visited.length;
+}
+
+/** Constellation points: exploration pays, so probing new worlds is a tactic. */
+export function constellationBonus(round) {
+  return chartedWorlds(round) * STAR_BONUS;
+}
+
+/** True once the target's world is lit: best pull reached the scene rung. */
+export function targetWorldLit(round) {
+  return round.bestPull >= TARGET_LIT_PULL || round.status === 'won';
+}
+
+/** True when the latest pull sits at or past the event horizon (82+). */
+export function atEventHorizon(round) {
+  const last = round.guesses[round.guesses.length - 1];
+  return Boolean(last) && round.status === 'playing' && last.pull >= EVENT_HORIZON_PULL;
+}
+
 /** A fresh round: target, mode, empty guess path, locked clue ladder. */
 export function newRound({ modeKey = 'classic', daily = true, target = null } = {}) {
   const mode = MODES[modeKey] || MODES.classic;
@@ -60,6 +93,8 @@ export function newRound({ modeKey = 'classic', daily = true, target = null } = 
     orbitLocks: 0,
     beacons: [],
     lastCombo: null,
+    visited: [],
+    lastWorld: null,
   };
 }
 
@@ -102,14 +137,25 @@ export function submitGuess(round, rawGuess) {
   const previous = round.guesses.length ? round.guesses[round.guesses.length - 1].pull : null;
   const before = clueUnlockLadder(round.bestPull, currentDrift(round)).filter((r) => r.unlocked).length;
 
+  const guessEntry = WORD_BANK.find((item) => item.word === guess);
   const entry = {
     word: guess,
     states: letterStates(guess, targetWord),
     pull,
     trend: pullTrend(pull, previous),
+    category: guessEntry ? guessEntry.category : '',
   };
   round.guesses.push(entry);
   round.bestPull = Math.max(round.bestPull, pull);
+
+  // Star map: every guess charts the world its word lives in. Charting a
+  // new world pays STAR_BONUS, so a cold probe into a fresh category is
+  // never wasted — it lights a star and narrows the sky.
+  round.lastWorld = null;
+  if (entry.category && !round.visited.includes(entry.category)) {
+    round.visited.push(entry.category);
+    round.lastWorld = entry.category;
+  }
 
   // Orbit combo: every hotter guess in a row builds the streak. Two in a
   // row is a SLINGSHOT (+50); three locks the orbit (+150 and a letter
@@ -141,9 +187,9 @@ export function submitGuess(round, rawGuess) {
     round.score = scoreRound(round);
   } else if (round.guesses.length >= round.mode.guesses) {
     round.status = 'lost';
-    round.score = Math.round(round.bestPull * 1.5) + comboBonus(round);
+    round.score = Math.round(round.bestPull * 1.5) + comboBonus(round) + constellationBonus(round);
   }
-  return { accepted: true, entry, unlocked: round.lastUnlocked, combo: round.lastCombo, status: round.status };
+  return { accepted: true, entry, unlocked: round.lastUnlocked, combo: round.lastCombo, world: round.lastWorld, status: round.status };
 }
 
 /** Total combo points earned this round: slingshots plus orbit locks. */
@@ -165,12 +211,13 @@ export function scoreBreakdown(round) {
     heat: Math.round(heatBonus * 0.6),
     clues: clueUnlockLadder(round.bestPull, 0).filter((r) => r.unlocked).length * 40,
     combo: comboBonus(round),
+    stars: constellationBonus(round),
   };
 }
 
 export function scoreRound(round) {
   const parts = scoreBreakdown(round);
-  return parts.base + parts.leftover + parts.heat + parts.clues + parts.combo;
+  return parts.base + parts.leftover + parts.heat + parts.clues + parts.combo + parts.stars;
 }
 
 /**
@@ -250,6 +297,7 @@ export function shareCard(round, ledger) {
   if (round.orbitLocks || round.slingshots) {
     lines.push(`Orbit locks ${round.orbitLocks} · slingshots ${round.slingshots} · grade ${roundGrade(round)}`);
   }
+  lines.push(`Worlds charted ${chartedWorlds(round)}/${CATEGORIES.length} · ${round.visited.join(' · ') || 'none yet'}`);
   lines.push(`Streak ${ledger.streak} · best ${ledger.bestStreak}`);
   return lines.join('\n');
 }

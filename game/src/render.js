@@ -4,7 +4,7 @@
 // of it carries the whole game. Play screen: letter grid and keyboard on
 // the left, gravity meter and clue ladder on the right.
 
-import { MODES, guessesLeft, shareCard, pullBar, scoreBreakdown, roundGrade, ORBIT_STREAK } from './engine.js';
+import { MODES, guessesLeft, shareCard, pullBar, scoreBreakdown, roundGrade, ORBIT_STREAK, CATEGORIES, chartedWorlds, constellationBonus, targetWorldLit, atEventHorizon } from './engine.js';
 import { temperatureBand, clueUnlockLadder, letterStates, semanticPull } from './semantics.js';
 import { WORD_INDEX } from './words.js';
 
@@ -82,28 +82,100 @@ export function keyboardHtml(round) {
  * spiral closer in, so the pull path reads as an orbit, not a bar chart.
  */
 export function orbitWellHtml(round) {
-  const cx = 62;
-  const cy = 62;
-  const radiusFor = (pull) => 54 - (pull / 100) * 46;
+  const cx = 90;
+  const cy = 90;
+  const radiusFor = (pull) => 80 - (pull / 100) * 68;
+  const pointFor = (entry, i) => {
+    const angle = (-90 + i * 52) * (Math.PI / 180);
+    const r = radiusFor(entry.pull);
+    return { x: cx + r * Math.cos(angle), y: cy + r * Math.sin(angle) };
+  };
   const labelAt = (t, angleDeg) => {
     const a = angleDeg * (Math.PI / 180);
     const r = radiusFor(t);
-    return `<text x="${(cx + r * Math.cos(a)).toFixed(1)}" y="${(cy + r * Math.sin(a) + 3).toFixed(1)}" class="orbit-ring-label" text-anchor="middle">${t}</text>`;
+    return `<text x="${(cx + r * Math.cos(a)).toFixed(1)}" y="${(cy + r * Math.sin(a) + 4).toFixed(1)}" class="orbit-ring-label" text-anchor="middle">${t}</text>`;
   };
   const rings = [20, 45, 65, 82]
-    .map((t) => `<circle cx="${cx}" cy="${cy}" r="${radiusFor(t).toFixed(1)}" class="orbit-ring"/>`)
+    .map((t) => `<circle cx="${cx}" cy="${cy}" r="${radiusFor(t).toFixed(1)}" class="orbit-ring${t === 82 ? ' horizon-ring' : ''}"/>`)
     .join('') + labelAt(20, -90) + labelAt(45, 0) + labelAt(65, 90) + labelAt(82, 180);
+  const trail = round.guesses.length > 1
+    ? `<polyline points="${round.guesses.map((entry, i) => { const p = pointFor(entry, i); return `${p.x.toFixed(1)},${p.y.toFixed(1)}`; }).join(' ')}" class="orbit-trail"/>`
+    : '';
   const dots = round.guesses
     .map((entry, i) => {
-      const angle = (-90 + i * 52) * (Math.PI / 180);
-      const r = radiusFor(entry.pull);
+      const p = pointFor(entry, i);
       const b = temperatureBand(entry.pull);
-      return `<circle cx="${(cx + r * Math.cos(angle)).toFixed(1)}" cy="${(cy + r * Math.sin(angle)).toFixed(1)}" r="${i === round.guesses.length - 1 ? 6 : 4.5}" fill="${b.color}" class="orbit-dot"/>`;
+      const last = i === round.guesses.length - 1;
+      const angle = (-90 + i * 52) * (Math.PI / 180);
+      const lx = cx + (radiusFor(entry.pull) + 17) * Math.cos(angle);
+      const ly = cy + (radiusFor(entry.pull) + 17) * Math.sin(angle);
+      return `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${last ? 8 : 6}" fill="${b.color}" class="orbit-dot"/>
+        <text x="${lx.toFixed(1)}" y="${(ly + 3).toFixed(1)}" class="orbit-dot-label" text-anchor="middle">${entry.word} ${entry.pull}</text>`;
     })
     .join('');
-  return `<svg class="orbit-well" viewBox="0 0 124 124" role="img" aria-label="gravity well">
-    ${rings}<circle cx="${cx}" cy="${cy}" r="7" class="orbit-core"/>${dots}
-    <text x="${cx}" y="${cy + 3}" class="orbit-core-label">?</text></svg>`;
+  const core = round.status === 'won' ? round.target.word : '?';
+  return `<svg class="orbit-well" viewBox="-12 -12 204 204" role="img" aria-label="gravity well">
+    ${rings}${trail}<circle cx="${cx}" cy="${cy}" r="11" class="orbit-core"/>${dots}
+    <text x="${cx}" y="${cy + 4}" class="orbit-core-label">${core}</text></svg>`;
+}
+
+/**
+ * The star map: twelve word-worlds as stars. A guess lights the world its
+ * word lives in (+10 each); once the best pull reaches 45 the hidden
+ * word's own world gains a ring, so exploration and homing read at a glance.
+ */
+export function constellationHtml(round) {
+  const targetCategory = round ? round.target.category : '';
+  const lit = round ? targetWorldLit(round) : false;
+  const stars = CATEGORIES.map((category) => {
+    const visited = round ? round.visited.includes(category) : category === 'fruit';
+    const isTarget = round ? category === targetCategory && lit : category === 'fruit';
+    return `<span class="star${visited ? ' lit' : ''}${isTarget ? ' target' : ''}" title="${category}"><i>✦</i><b>${category}</b></span>`;
+  }).join('');
+  const note = round
+    ? `${chartedWorlds(round)}/${CATEGORIES.length} worlds charted · +${constellationBonus(round)}${lit ? ` · target world: ${targetCategory}` : ' · reach pull 45 to ring the target world'}`
+    : 'guess in a new world to light its star · +10 each';
+  return `<div class="constellation"><div class="stars-row">${stars}</div><div class="constellation-note">${note}</div></div>`;
+}
+
+/** Cover hero: the spiral itself, staged with the demo path into APPLE. */
+export function heroHtml() {
+  const path = [
+    { word: 'MANGO', pull: 37 },
+    { word: 'GRAPE', pull: 49 },
+    { word: 'PEACH', pull: 69 },
+    { word: 'PEARS', pull: 91 },
+  ];
+  const cx = 110;
+  const cy = 86;
+  const radiusFor = (pull) => 76 - (pull / 100) * 62;
+  const pointFor = (entry, i) => {
+    const angle = (-90 + i * 52) * (Math.PI / 180);
+    const r = radiusFor(entry.pull);
+    return { x: cx + r * Math.cos(angle), y: cy + r * Math.sin(angle) };
+  };
+  const rings = [20, 45, 65, 82]
+    .map((t) => `<circle cx="${cx}" cy="${cy}" r="${radiusFor(t).toFixed(1)}" class="orbit-ring${t === 82 ? ' horizon-ring' : ''}"/>`)
+    .join('');
+  const trail = `<polyline points="${path.map((entry, i) => { const p = pointFor(entry, i); return `${p.x.toFixed(1)},${p.y.toFixed(1)}`; }).join(' ')}" class="orbit-trail hero-trail"/>`;
+  const dots = path.map((entry, i) => {
+    const p = pointFor(entry, i);
+    const b = temperatureBand(entry.pull);
+    const angle = (-90 + i * 52) * (Math.PI / 180);
+    const lx = cx + (radiusFor(entry.pull) + 20) * Math.cos(angle);
+    const ly = cy + (radiusFor(entry.pull) + 20) * Math.sin(angle);
+    return `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="7" fill="${b.color}" class="orbit-dot"/>
+      <text x="${lx.toFixed(1)}" y="${(ly + 4).toFixed(1)}" class="orbit-dot-label hero-label" text-anchor="middle">${entry.word} ${entry.pull}</text>`;
+  }).join('');
+  return `<section class="panel hero-panel"><div class="panel-title">SPELL COLD · MEAN HOT — SPIRAL IN</div>
+    <svg class="hero-well" viewBox="-14 -14 248 200" role="img" aria-label="guesses spiralling into the hidden word">
+      ${rings}${trail}<circle cx="${cx}" cy="${cy}" r="13" class="orbit-core"/>${dots}
+      <text x="${cx}" y="${cy + 4}" class="orbit-core-label">APPLE</text></svg>
+    <div class="hero-caption">four guesses, one spiral: <b>37 → 49 → 69 → 91</b> locks the orbit — spelling alone never tells you that</div>
+    <div class="orbit-bonus-line"><span class="combo-pip lit">▲</span><span class="combo-pip lit">▲</span><span class="combo-pip">▲</span>
+      <b>2 hotter = SLINGSHOT +50</b><span class="orbit-bonus-note">3 hotter = ORBIT LOCK +150 &amp; a letter beacon</span></div>
+    ${constellationHtml(null)}
+  </section>`;
 }
 
 /** Orbit combo pips: hotter-in-a-row progress toward the next lock. */
@@ -144,9 +216,10 @@ export function meterHtml(round) {
         <div class="meter-trend">${trend}</div>
         <div class="meter-best">best pull <b>${round.bestPull}</b> · clue rings 20·45·65·82</div>
       </div>
-      <div class="meter-well">${orbitWellHtml(round)}<div class="well-caption">the gravity well — hotter spirals in</div></div>
+      <div class="meter-well">${orbitWellHtml(round)}<div class="well-caption">${atEventHorizon(round) ? '◉ EVENT HORIZON — one step from exact' : 'hotter spirals in · red ring = 82'}</div></div>
     </div>
     ${comboHtml(round)}
+    ${constellationHtml(round)}
   </section>`;
 }
 
@@ -198,15 +271,14 @@ export function demoHtml() {
   const band = temperatureBand(pull);
   const tiles = 'PEACH'.split('').map((letter, i) => tileHtml(letter, states[i])).join('');
   return `<section class="panel demo-panel">
-    <div class="panel-title">HOW A GUESS READS</div>
-    <div class="demo-line">you guess</div>
-    <div class="tiles demo-tiles">${tiles}</div>
+    <div class="panel-title">HOW A GUESS READS — PEACH vs APPLE</div>
+    <div class="demo-compact"><div class="tiles demo-tiles">${tiles}</div>
     <div class="demo-reads">
       <div><b>LETTERS</b><span>green = right slot · amber = in the word</span></div>
-      <div><b style="color:${band.color}">PULL ${pull} · ${band.name}</b><span>meaning is close: both are orchard fruit</span></div>
+      <div><b style="color:${band.color}">PULL ${pull} · ${band.name}</b><span>meaning close: both orchard fruit</span></div>
       <div><b>CLUE</b><span>pull 20+ unlocks: “It is a fruit word”</span></div>
-    </div>
-    <div class="demo-foot">the hidden word was APPLE — spelling said “far”, meaning said “close”</div>
+    </div></div>
+    <div class="demo-foot">spelling said “far”, meaning said “close” — that tension is the game</div>
   </section>`;
 }
 
@@ -230,6 +302,7 @@ export function coverHtml(ui, ledger) {
         <li><b>Read both signals:</b> letter tiles + the gravity pull (0–100).</li>
         <li><b>Hotter guesses unlock clues</b> — category, scene, cousin, echo.</li>
         <li><b>3 hotter in a row = ORBIT LOCK</b> — +150 and a letter beacon lights up.</li>
+        <li><b>Chart the 12 word-worlds</b> — every new world you guess in lights a star (+10).</li>
       </ol>
       <div class="mode-row">${modes}</div>
       <div class="cover-actions">
@@ -238,15 +311,7 @@ export function coverHtml(ui, ledger) {
       </div>
       <div class="cover-stats">🔥 streak ${ledger.streak} · won ${ledger.won}/${ledger.played} · best score ${ledger.bestScore} · 320 words offline · <kbd>A</kbd>–<kbd>Z</kbd> + <kbd>ENTER</kbd></div>
     </div>
-    <div class="cover-right">${demoHtml()}
-      <section class="panel orbit-panel"><div class="panel-title">ORBIT BONUS</div>
-        <div class="orbit-bonus-line"><span class="combo-pip lit">▲</span><span class="combo-pip lit">▲</span><span class="combo-pip">▲</span>
-          <b>2 hotter = SLINGSHOT +50</b></div>
-        <div class="orbit-bonus-line"><span class="combo-pip lit">▲</span><span class="combo-pip lit">▲</span><span class="combo-pip lit">▲</span>
-          <b>3 hotter = ORBIT LOCK +150</b><span class="orbit-bonus-note">+ a letter beacon reveals a slot</span></div>
-        <div class="orbit-bonus-foot">spiral in: 37 → 49 → 69 → 91 locks the orbit</div>
-      </section>
-    </div>
+    <div class="cover-right">${heroHtml()}${demoHtml()}</div>
   </div>`;
 }
 
@@ -267,9 +332,11 @@ export function playHtml(round, ui, ledger, drift) {
     ? round.lastCombo.kind === 'orbit'
       ? `<div class="orbit-banner">◉ ORBIT LOCK! +${round.lastCombo.bonus}${round.lastCombo.beacon ? ` · beacon: slot ${round.lastCombo.beacon.slot + 1} is ${round.lastCombo.beacon.letter}` : ''}${unlockText ? ` · ${unlockText}` : ''}</div>`
       : `<div class="orbit-banner sling">↗ SLINGSHOT! +${round.lastCombo.bonus} · one more hotter guess locks the orbit${unlockText ? ` · ${unlockText}` : ''}</div>`
-    : unlockText
-      ? `<div class="unlock-banner">${unlockText}</div>`
-      : '';
+    : atEventHorizon(round)
+      ? `<div class="orbit-banner horizon">◉ EVENT HORIZON — pull ${round.guesses[round.guesses.length - 1].pull}: the word is one step away${unlockText ? ` · ${unlockText}` : ''}</div>`
+      : unlockText
+        ? `<div class="unlock-banner">${unlockText}</div>`
+        : '';
   return `${statusHtml(round, ledger)}
     <div class="play-layout">
       <div class="play-left">
@@ -314,8 +381,11 @@ export function endHtml(round, ledger) {
             <span>heat <b>+${scoreBreakdown(round).heat}</b></span>
             <span>clues <b>+${scoreBreakdown(round).clues}</b></span>
             <span>orbit combo <b>+${scoreBreakdown(round).combo}</b></span>
+            <span>worlds charted <b>+${scoreBreakdown(round).stars}</b></span>
           </div>` : ''}</section>
-        <section class="panel path-panel"><div class="panel-title">YOUR PULL PATH</div>${path}</section>
+        <section class="panel path-panel"><div class="panel-title">YOUR SPIRAL &amp; STAR MAP</div>
+          <div class="end-map-row"><div class="end-spiral">${orbitWellHtml(round)}</div><div class="end-map-stars">${constellationHtml(round)}</div></div>
+          <div class="end-path-grid">${path}</div></section>
         <div class="cover-actions">
           <button class="big-button" data-action="play-again">↻ PLAY AGAIN</button>
           <button class="ghost-button" data-action="to-cover">change mode</button>

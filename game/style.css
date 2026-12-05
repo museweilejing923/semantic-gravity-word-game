@@ -69,7 +69,7 @@ button { font-family: inherit; cursor: pointer; }
 /* ---------- cover ---------- */
 .cover { display: grid; grid-template-columns: 1.25fr 1fr; gap: 22px; padding-top: 10px; }
 .game-title {
-  font-size: 54px; line-height: 0.95; margin: 2px 0 5px; font-weight: 900; letter-spacing: 1px;
+  font-size: 48px; line-height: 0.95; margin: 2px 0 5px; font-weight: 900; letter-spacing: 1px;
   background: linear-gradient(120deg, #7dd8ff, #f4f7ff 55%, #ffb03d);
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
@@ -94,12 +94,15 @@ button { font-family: inherit; cursor: pointer; }
 .cover-actions { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; }
 .cover-stats { color: var(--muted); font-size: 15px; }
 
-.demo-tiles { margin: 6px 0 12px; }
-.demo-line { color: var(--muted); font-size: 14px; letter-spacing: 2px; }
-.demo-reads { display: flex; flex-direction: column; gap: 8px; font-size: 16px; }
-.demo-reads div { display: flex; flex-direction: column; }
-.demo-reads span { color: var(--muted); font-size: 14px; }
-.demo-foot { margin-top: 12px; font-size: 15px; color: #ffd257; font-weight: 700; }
+.demo-tiles { margin: 2px 0 4px; }
+.demo-tiles .tile { width: 30px; height: 30px; font-size: 18px; }
+.demo-compact { display: flex; gap: 14px; align-items: center; }
+.demo-reads { display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+.demo-reads div { display: flex; gap: 8px; align-items: baseline; }
+.demo-reads span { color: var(--muted); font-size: 12px; }
+.demo-foot { margin-top: 6px; font-size: 13px; color: #ffd257; font-weight: 700; }
+.cover-right .panel { padding: 8px 14px; margin-bottom: 8px; }
+.cover-right .panel-title { margin-bottom: 6px; }
 .keys-line { font-size: 16px; color: var(--muted); }
 kbd {
   background: #1c2747; border: 1px solid var(--panel-border); border-bottom-width: 3px;
@@ -172,7 +175,7 @@ kbd {
 
 /* ---------- meter & ladder ---------- */
 .meter-readout { display: flex; align-items: baseline; gap: 14px; }
-.meter-number { font-size: 46px; font-weight: 900; line-height: 1; }
+.meter-number { font-size: 38px; font-weight: 900; line-height: 1; }
 .meter-band { font-size: 24px; font-weight: 900; letter-spacing: 2px; }
 .meter-track { height: 18px; border-radius: 999px; background: #141d38; overflow: hidden; margin: 10px 0 6px; }
 .meter-fill { height: 100%; border-radius: 999px; transition: width 0.5s ease; }
@@ -186,13 +189,47 @@ kbd {
 .meter-track { position: relative; }
 .meter-best-tick { position: absolute; top: -3px; width: 3px; height: 24px; background: #f4f7ff; border-radius: 2px; transform: translateX(-1px); }
 .meter-well { text-align: center; }
-.orbit-well { width: 124px; height: 124px; display: block; }
+.orbit-well { width: 130px; height: 130px; display: block; }
 .orbit-ring { fill: none; stroke: rgba(255,255,255,.18); stroke-width: 1; stroke-dasharray: 3 3; }
-.orbit-ring-label { fill: #a9b6d8; font-size: 8px; font-weight: 700; }
+.horizon-ring { stroke: rgba(255,90,71,.75); stroke-width: 1.6; stroke-dasharray: none; }
+.orbit-ring-label { fill: #a9b6d8; font-size: 9px; font-weight: 700; }
 .orbit-core { fill: #ffd257; }
-.orbit-core-label { fill: #1a0f00; font-size: 10px; font-weight: 900; text-anchor: middle; }
+.orbit-core-label { fill: #1a0f00; font-size: 9px; font-weight: 900; text-anchor: middle; }
 .orbit-dot { stroke: #070d21; stroke-width: 1.5; }
-.well-caption { color: var(--muted); font-size: 12px; margin-top: 2px; max-width: 124px; }
+.orbit-trail { fill: none; stroke: rgba(255,210,87,.65); stroke-width: 2; stroke-dasharray: 5 4; stroke-linejoin: round; }
+.orbit-dot-label { fill: #f4f7ff; font-size: 9px; font-weight: 800; paint-order: stroke; stroke: #070d21; stroke-width: 3px; }
+.well-caption { color: var(--muted); font-size: 11px; margin-top: 2px; max-width: 142px; }
+
+/* ---------- star map & cover hero ---------- */
+.constellation { margin-top: 7px; border-top: 1px solid var(--panel-border); padding-top: 6px; }
+.stars-row { display: flex; flex-wrap: wrap; gap: 3px; }
+.star { display: inline-flex; align-items: center; gap: 2px; border: 1.5px solid var(--panel-border); border-radius: 999px; padding: 1px 6px 1px 4px; font-size: 10px; color: #5b6a8f; }
+.star i { font-style: normal; font-size: 12px; }
+.star b { font-weight: 800; letter-spacing: .4px; }
+.star.lit { color: #ffd9a8; border-color: rgba(255,176,61,.6); background: rgba(255,154,61,.12); }
+.star.lit i { color: #ffd257; text-shadow: 0 0 8px rgba(255,210,87,.8); }
+.star.target { border-color: #7dff8a; color: #b9ffd3; box-shadow: 0 0 0 2px rgba(125,255,138,.35), 0 0 14px rgba(125,255,138,.3); }
+.constellation-note { color: var(--muted); font-size: 12px; margin-top: 6px; }
+.hero-panel { text-align: center; }
+.hero-well { width: 224px; max-width: 100%; height: auto; display: block; margin: 0 auto; }
+.hero-label { font-size: 10px; }
+.hero-caption { font-size: 14px; color: var(--muted); margin: 2px 0 8px; }
+.hero-caption b { color: #ffd257; }
+.hero-panel .orbit-bonus-line { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; flex-wrap: wrap; }
+.end-spiral { text-align: center; }
+.end-spiral .orbit-well { width: 94px; height: 94px; margin: 0 auto; }
+.end-map-row { display: flex; gap: 12px; align-items: center; }
+.end-map-stars { flex: 1; }
+.end-map-stars .constellation { border-top: none; margin-top: 0; padding-top: 0; }
+.end-path-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; margin-top: 4px; }
+.end-screen .panel { padding: 8px 14px; margin-bottom: 6px; }
+.end-screen .panel-title { margin-bottom: 6px; }
+.end-screen .score-number { font-size: 36px; }
+.end-screen .cover-actions { margin-bottom: 2px; }
+.end-path-row { font-size: 13px; padding: 1px 0; }
+.end-verdict { font-size: 30px; }
+.share-text { font-size: 12px; line-height: 1.25; }
+.orbit-banner.horizon { background: linear-gradient(120deg, rgba(255,90,71,.45), rgba(255,176,61,.35)); border-color: #ff5a47; color: #ffe9e4; }
 .combo-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; border-top: 1px solid var(--panel-border); padding-top: 9px; }
 .combo-pips { display: inline-flex; gap: 4px; }
 .combo-pip { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--panel-border); color: #5b6a8f; font-size: 11px; }
@@ -202,7 +239,7 @@ kbd {
 .rung {
   display: flex; align-items: center; gap: 12px;
   border: 1.5px solid var(--panel-border); border-radius: 12px;
-  padding: 8px 14px; margin-bottom: 7px; font-size: 16px;
+  padding: 6px 14px; margin-bottom: 5px; font-size: 15px;
 }
 .rung-label { font-weight: 900; letter-spacing: 1px; min-width: 132px; font-size: 14px; }
 .rung-text { flex: 1; }

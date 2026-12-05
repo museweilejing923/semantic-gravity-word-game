@@ -84,8 +84,8 @@ function onSubmit() {
         : verdict.combo?.kind === 'slingshot'
           ? `SLINGSHOT +${verdict.combo.bonus} — one more hotter guess locks the orbit.`
           : verdict.unlocked.length
-            ? `Pull ${verdict.entry.pull} bought a new clue.`
-            : `Pull ${verdict.entry.pull} — ${verdict.entry.trend === 'warmer' ? 'warmer, keep going.' : verdict.entry.trend === 'colder' ? 'colder, change course.' : 'level pull.'}`;
+            ? `Pull ${verdict.entry.pull} bought a new clue.${verdict.world ? ` New world charted: ${verdict.world} (+10).` : ''}`
+            : `Pull ${verdict.entry.pull} — ${verdict.entry.trend === 'warmer' ? 'warmer, keep going.' : verdict.entry.trend === 'colder' ? 'colder, change course.' : 'level pull.'}${verdict.world ? ` New world charted: ${verdict.world} (+10).` : ''}`;
   render();
   state.ui.revealLast = false;
   if (verdict.status !== 'playing') {
